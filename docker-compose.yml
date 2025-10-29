@@ -1,0 +1,55 @@
+
+
+services:
+  # 1. Сервис PHP-FPM (Наше приложение)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: balance_app
+    restart: unless-stopped
+    volumes:
+      - ./:/var/www # Синхронизирует код из нашей папки в контейнер
+    networks:
+      - balancenet
+    depends_on:
+      - db # Не запускать 'app' пока не запустится 'db'
+
+  # 2. Сервис Nginx (Веб-сервер)
+  nginx:
+    image: nginx:1.23-alpine
+    container_name: balance_nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80" # Мы будем обращаться к http://localhost:8000
+    volumes:
+      - ./:/var/www
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf # Конфиг Nginx
+    networks:
+      - balancenet
+    depends_on:
+      - app
+
+  # 3. Сервис PostgreSQL (База данных)
+  db:
+    image: postgres:15-alpine # Используем Postgres 15
+    container_name: balance_db
+    restart: unless-stopped
+    environment:
+      # Эти переменные Postgres использует для создания БД
+      POSTGRES_DB: ${DB_DATABASE:-laravel}
+      POSTGRES_USER: ${DB_USERNAME:-sail}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+    ports:
+      # Пробрасываем порт 54321 на наш ПК для подключения IDE
+      - "54321:${DB_PORT:-5432}" 
+    volumes:
+      # Сохраняет данные БД между перезапусками контейнера
+      - ./docker/data/postgres:/var/lib/postgresql/data
+    networks:
+      - balancenet
+
+# Сеть, в которой сервисы "видят" друг друга по именам (app, db, nginx)
+networks:
+  balancenet:
+    driver: bridge
